@@ -212,6 +212,24 @@ class TestStatusline(unittest.TestCase):
             "quota (claude/gpt) 5h ●●●●· 80.0%",
         )
 
+        # Orchestrator presets map to the Gemini quota buckets
+        self.assertEqual(
+            strip_ansi(
+                _format_quota_section(
+                    "Orchestrator (Neon)", healthy_quota, max_width=80
+                )
+            ),
+            "quota (gemini) 5h ●●●○· 75.0%",
+        )
+        self.assertEqual(
+            strip_ansi(
+                _format_quota_section(
+                    "Orchestrator (Carbon)", healthy_quota, max_width=80
+                )
+            ),
+            "quota (gemini) 5h ●●●○· 75.0%",
+        )
+
         # Argon < 50%, 7d >= 50%: shows 5h and argon 7d (omits 7d)
         argon_low_quota = {
             "gemini-5h": {"remaining_fraction": 0.936},
@@ -222,6 +240,14 @@ class TestStatusline(unittest.TestCase):
             strip_ansi(
                 _format_quota_section(
                     "Gemini 4 Argon (High)", argon_low_quota, max_width=80
+                )
+            ),
+            "quota (gemini) 5h ●●●●○ 93.6% argon 7d ●●··· 43.4%",
+        )
+        self.assertEqual(
+            strip_ansi(
+                _format_quota_section(
+                    "Orchestrator (Argon)", argon_low_quota, max_width=80
                 )
             ),
             "quota (gemini) 5h ●●●●○ 93.6% argon 7d ●●··· 43.4%",
@@ -434,6 +460,35 @@ class TestStatusline(unittest.TestCase):
             lines[1],
             "Gemini 4 Argon (High)    quota (gemini) argon 7d ●···· 20.0%",
         )
+
+    def test_render_statusline_orchestrator_payload(self):
+        payload = {
+            "vim": {"mode": "NORMAL"},
+            "agent_state": "working",
+            "cycle_mode": "auto",
+            "model": {
+                "id": "Orchestrator (Neon)",
+                "display_name": "Orchestrator (Neon)",
+            },
+            "artifact_count": 1,
+            "context_window": {
+                "total_input_tokens": 99121,
+                "used_percentage": 9.45,
+            },
+            "quota": {
+                "3p-5h": {"remaining_fraction": 1.0},
+                "3p-weekly": {"remaining_fraction": 1.0},
+                "gemini-5h": {"remaining_fraction": 0.985},
+                "gemini-weekly": {"remaining_fraction": 0.993},
+            },
+            "terminal_width": 103,
+        }
+        lines = strip_ansi(render_statusline(payload)).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("◈ Working... · auto"))
+        self.assertTrue(lines[0].endswith("artifacts 1 · ctx 99.1k ○········· 9.4%"))
+        self.assertTrue(lines[1].startswith("Orchestrator (Neon)"))
+        self.assertTrue(lines[1].endswith("quota (gemini) 5h ●●●●○ 98.5%"))
 
 
 if __name__ == "__main__":

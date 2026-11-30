@@ -215,7 +215,7 @@ def _format_quota_section(
     """Formats the model quota section, dropping highest quotas to fit max_width cells."""
     # Determine quota label and bucket keys from the model name
     model_lower = model_name.lower()
-    if "gemini" in model_lower:
+    if "gemini" in model_lower or "orchestrator" in model_lower:
         quota_label = "gemini"
         key_5h = "gemini-5h"
         key_7d = "gemini-weekly"
@@ -244,7 +244,7 @@ def _format_quota_section(
                 (rem_7d, f"{DIM}7d{RESET} {bar_7d} {NUM_COLOR}{rem_7d:.1f}%{RESET}")
             )
 
-    if "gemini 4 argon" in model_lower:
+    if "argon" in model_lower:
         b_argon = quota_data.get("gemini-argon-wtu-weekly")
         if b_argon:
             rem_argon = float(b_argon.get("remaining_fraction") or 0.0) * 100.0
