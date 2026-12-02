@@ -4,4 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.9"
 
 [dependency-groups]
-dev = ["coverage", "pre-commit", "ruff"]
+dev = [
+    "coverage>=7.10.7",
+    "pre-commit>=4.3.0",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
+]
