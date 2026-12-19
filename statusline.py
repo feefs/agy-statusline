@@ -3,11 +3,13 @@ import re
 import sys
 import unicodedata
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 DEBUG_MODE = False
 DEBUG_LOG = Path(__file__).with_name("statusline_debug.log")
+SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
 
 ### ANSI Styles ###
 RESET = "\033[0m"
@@ -197,6 +199,43 @@ def _build_top_right_section(
 ### Line 2 (Bottom Left): model ###
 
 
+@dataclass(frozen=True)
+class Orchestrator:
+    """Planner and executor model names configured for Orchestrator mode."""
+
+    planner: str
+    executor: str
+
+
+def _load_orchestrator_models(
+    settings_path: Path = SETTINGS_PATH,
+) -> Orchestrator | None:
+    """Reads the Orchestrator planner and executor models from CLI settings."""
+    try:
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    orchestrator = (settings or {}).get("orchestrator") or {}
+    planner = (orchestrator.get("planner") or "").strip()
+    executor = (orchestrator.get("executor") or "").strip()
+    if not planner or not executor:
+        return None
+    return Orchestrator(planner=planner, executor=executor)
+
+
+def _shorten_model_name(model: str) -> str:
+    """Extracts a short display name from a model label."""
+    name = re.sub(r"\s*\([^)]*\)\s*$", "", model).strip()
+    return re.sub(r"^(?:Gemini|Claude)\s+", "", name)
+
+
+def _orchestrator_model_name(orchestrator: Orchestrator) -> str:
+    """Builds the Orchestrator display name from the planner and executor models."""
+    planner = _shorten_model_name(orchestrator.planner)
+    executor = _shorten_model_name(orchestrator.executor)
+    return f"Orchestrator ({planner}) Executor ({executor})"
+
+
 def _format_model_name(model_name: str) -> str:
     """Formats the model name."""
     if not model_name:
@@ -282,11 +321,13 @@ def _format_quota_section(
 ### Render Status Line ###
 
 
-def render_statusline(data: Mapping[str, Any]) -> str:
+def render_statusline(
+    data: Mapping[str, Any],
+    orchestrator: Orchestrator | None = None,
+) -> str:
     """Renders the status line from the session state."""
     terminal_width = data.get("terminal_width") or 80
     vim_mode = _format_vim_mode((data.get("vim") or {}).get("mode") or "")
-    model_name = (data.get("model") or {}).get("display_name") or ""
 
     ctx_obj = data.get("context_window") or {}
     used_pct = float(ctx_obj.get("used_percentage") or 0.0)
@@ -310,10 +351,18 @@ def render_statusline(data: Mapping[str, Any]) -> str:
         max_width=top_right_max_width,
     )
 
+    if orchestrator is not None:
+        model_name = _orchestrator_model_name(orchestrator)
+        quota_model = orchestrator.planner
+    else:
+        model_name = (data.get("model") or {}).get("display_name") or ""
+        quota_model = model_name
+
     bottom_left = _format_model_name(model_name)
+
     bottom_right_max_width = terminal_width - _visible_width(bottom_left) - 1
     bottom_right = _format_quota_section(
-        model_name,
+        quota_model,
         data.get("quota") or {},
         max_width=bottom_right_max_width,
     )
@@ -334,7 +383,11 @@ def main() -> None:
         with DEBUG_LOG.open("a", encoding="utf-8") as f:
             f.write(json.dumps(data, indent=2) + "\n\n")
 
-    sys.stdout.write(render_statusline(data))
+    model_name = (data.get("model") or {}).get("display_name") or ""
+    orchestrator = (
+        _load_orchestrator_models() if "orchestrator" in model_name.lower() else None
+    )
+    sys.stdout.write(render_statusline(data, orchestrator))
 
 
 if __name__ == "__main__":

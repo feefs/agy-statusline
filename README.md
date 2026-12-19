@@ -14,7 +14,7 @@ Sections:
 
 ## Requirements
 
-* Python 3.9+ and `python3` on your `$PATH`
+* Python 3.13+ and `python3` on your `$PATH`
 
 ## Installation
 

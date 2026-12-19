@@ -1,7 +1,10 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from statusline import (
     ANSI_ESCAPE_RE,
+    Orchestrator,
     _align_line,
     _build_top_left_section,
     _build_top_right_section,
@@ -16,6 +19,9 @@ from statusline import (
     _format_token_count,
     _format_usage_gauge,
     _format_vim_mode,
+    _load_orchestrator_models,
+    _orchestrator_model_name,
+    _shorten_model_name,
     _visible_width,
     render_statusline,
 )
@@ -160,6 +166,75 @@ class TestStatusline(unittest.TestCase):
         )
 
     ### Line 2 (Bottom Left): model ###
+
+    def test_load_orchestrator_models(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            self.assertIsNone(_load_orchestrator_models(tmp_path / "missing.json"))
+
+            valid = tmp_path / "valid.json"
+            valid.write_text(
+                '{"orchestrator": {"planner": "Claude Opus 5.5 (High)", "executor": "Claude Sonnet 5.5 (High)"}}',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _load_orchestrator_models(valid),
+                Orchestrator(
+                    planner="Claude Opus 5.5 (High)",
+                    executor="Claude Sonnet 5.5 (High)",
+                ),
+            )
+
+            executor_only = tmp_path / "executor_only.json"
+            executor_only.write_text(
+                '{"orchestrator": {"executor": "Gemini Helium (High)"}}',
+                encoding="utf-8",
+            )
+            self.assertIsNone(_load_orchestrator_models(executor_only))
+
+            planner_only = tmp_path / "planner_only.json"
+            planner_only.write_text(
+                '{"orchestrator": {"planner": "Gemini Neon (High)"}}', encoding="utf-8"
+            )
+            self.assertIsNone(_load_orchestrator_models(planner_only))
+
+            malformed = tmp_path / "malformed.json"
+            malformed.write_text("{not valid json", encoding="utf-8")
+            self.assertIsNone(_load_orchestrator_models(malformed))
+
+            null_json = tmp_path / "null.json"
+            null_json.write_text("null", encoding="utf-8")
+            self.assertIsNone(_load_orchestrator_models(null_json))
+
+    def test_shorten_model_name(self):
+        self.assertEqual(_shorten_model_name("Gemini Helium (High)"), "Helium")
+        self.assertEqual(_shorten_model_name("Claude Opus 5.5 (High)"), "Opus 5.5")
+        self.assertEqual(
+            _shorten_model_name("Claude Sonnet 5.5 (thinking)"), "Sonnet 5.5"
+        )
+        self.assertEqual(_shorten_model_name("Helium"), "Helium")
+        self.assertEqual(_shorten_model_name(""), "")
+        self.assertEqual(_shorten_model_name("   "), "")
+
+    def test_orchestrator_model_name(self):
+        self.assertEqual(
+            _orchestrator_model_name(
+                Orchestrator(
+                    planner="Claude Opus 5.5 (High)",
+                    executor="Claude Sonnet 5.5 (High)",
+                )
+            ),
+            "Orchestrator (Opus 5.5) Executor (Sonnet 5.5)",
+        )
+        self.assertEqual(
+            _orchestrator_model_name(
+                Orchestrator(
+                    planner="Gemini Neon (High)",
+                    executor="Gemini Helium (High)",
+                )
+            ),
+            "Orchestrator (Neon) Executor (Helium)",
+        )
 
     def test_format_model_name(self):
         self.assertEqual(_format_model_name(""), "")
@@ -488,6 +563,45 @@ class TestStatusline(unittest.TestCase):
         self.assertTrue(lines[0].startswith("◈ Working... · auto"))
         self.assertTrue(lines[0].endswith("artifacts 1 · ctx 99.1k ○········· 9.4%"))
         self.assertTrue(lines[1].startswith("Orchestrator (Neon)"))
+        self.assertTrue(lines[1].endswith("quota (gemini) 5h ●●●●○ 98.5%"))
+
+        gemini_orchestrator = Orchestrator(
+            planner="Gemini Neon (High)",
+            executor="Gemini Helium (High)",
+        )
+        lines = strip_ansi(
+            render_statusline(payload, orchestrator=gemini_orchestrator)
+        ).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[1].startswith("Orchestrator (Neon) Executor (Helium)"))
+        self.assertTrue(lines[1].endswith("quota (gemini) 5h ●●●●○ 98.5%"))
+
+        # Planner from settings overrides the stale display name and picks the quota
+        claude_orchestrator = Orchestrator(
+            planner="Claude Opus 5.5 (High)",
+            executor="Claude Sonnet 5.5 (High)",
+        )
+        lines = strip_ansi(
+            render_statusline(payload, orchestrator=claude_orchestrator)
+        ).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(
+            lines[1].startswith("Orchestrator (Opus 5.5) Executor (Sonnet 5.5)")
+        )
+        self.assertTrue(lines[1].endswith("quota (claude/gpt) 5h ●●●●● 100.0%"))
+
+        # Mixed providers: quota follows the planner
+        mixed_orchestrator = Orchestrator(
+            planner="Gemini Neon (High)",
+            executor="Claude Sonnet 5.5 (High)",
+        )
+        lines = strip_ansi(
+            render_statusline(payload, orchestrator=mixed_orchestrator)
+        ).splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(
+            lines[1].startswith("Orchestrator (Neon) Executor (Sonnet 5.5)")
+        )
         self.assertTrue(lines[1].endswith("quota (gemini) 5h ●●●●○ 98.5%"))
 
 
