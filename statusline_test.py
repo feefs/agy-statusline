@@ -262,20 +262,11 @@ class TestStatusline(unittest.TestCase):
             "3p-weekly": {"remaining_fraction": 0.65},
             "gemini-5h": {"remaining_fraction": 0.75},
             "gemini-weekly": {"remaining_fraction": 0.90},
-            "gemini-argon-wtu-weekly": {"remaining_fraction": 0.85},
         }
         self.assertEqual(
             strip_ansi(
                 _format_quota_section(
                     "Gemini 3.8 Flash (High)", healthy_quota, max_width=80
-                )
-            ),
-            "quota (gemini) 5h ●●●○· 75.0%",
-        )
-        self.assertEqual(
-            strip_ansi(
-                _format_quota_section(
-                    "Gemini 4 Argon (High)", healthy_quota, max_width=80
                 )
             ),
             "quota (gemini) 5h ●●●○· 75.0%",
@@ -305,42 +296,18 @@ class TestStatusline(unittest.TestCase):
             "quota (gemini) 5h ●●●○· 75.0%",
         )
 
-        # Argon < 50%, 7d >= 50%: shows 5h and argon 7d (omits 7d)
-        argon_low_quota = {
-            "gemini-5h": {"remaining_fraction": 0.936},
-            "gemini-weekly": {"remaining_fraction": 0.909},
-            "gemini-argon-wtu-weekly": {"remaining_fraction": 0.434},
-        }
-        self.assertEqual(
-            strip_ansi(
-                _format_quota_section(
-                    "Gemini 4 Argon (High)", argon_low_quota, max_width=80
-                )
-            ),
-            "quota (gemini) 5h ●●●●○ 93.6% argon 7d ●●··· 43.4%",
-        )
-        self.assertEqual(
-            strip_ansi(
-                _format_quota_section(
-                    "Orchestrator (Argon)", argon_low_quota, max_width=80
-                )
-            ),
-            "quota (gemini) 5h ●●●●○ 93.6% argon 7d ●●··· 43.4%",
-        )
-
-        # Both 7d < 50% and argon < 50%: shows 5h, 7d, and argon 7d
-        both_low_quota = {
+        # Gemini 7d < 50%: shows 5h and 7d
+        gemini_low_7d = {
             "gemini-5h": {"remaining_fraction": 0.60},
             "gemini-weekly": {"remaining_fraction": 0.40},
-            "gemini-argon-wtu-weekly": {"remaining_fraction": 0.20},
         }
         self.assertEqual(
             strip_ansi(
                 _format_quota_section(
-                    "Gemini 4 Argon (High)", both_low_quota, max_width=80
+                    "Gemini Carbon (High)", gemini_low_7d, max_width=80
                 )
             ),
-            "quota (gemini) 5h ●●●·· 60.0% 7d ●●··· 40.0% argon 7d ●···· 20.0%",
+            "quota (gemini) 5h ●●●·· 60.0% 7d ●●··· 40.0%",
         )
 
         # Claude/GPT 7d < 50%: shows 5h and 7d
@@ -355,51 +322,34 @@ class TestStatusline(unittest.TestCase):
             "quota (claude/gpt) 5h ●●●●● 100.0% 7d ●○··· 35.0%",
         )
 
-        # Narrow width filtering: drops highest quota items one by one, keeping original order
-        # Full 3-item string has width 65; 2-item string has width 50; 1-item string has width 35
+        # Narrow width filtering: drops highest quota item, keeping at least one
+        # Full 2-item string has width 44; 1-item string has width 29
         self.assertEqual(
             strip_ansi(
                 _format_quota_section(
-                    "Gemini 4 Argon (High)", both_low_quota, max_width=64
+                    "Gemini Carbon (High)", gemini_low_7d, max_width=43
                 )
             ),
-            "quota (gemini) 7d ●●··· 40.0% argon 7d ●···· 20.0%",
+            "quota (gemini) 7d ●●··· 40.0%",
         )
         self.assertEqual(
             strip_ansi(
                 _format_quota_section(
-                    "Gemini 4 Argon (High)", both_low_quota, max_width=49
+                    "Gemini Carbon (High)", gemini_low_7d, max_width=10
                 )
             ),
-            "quota (gemini) argon 7d ●···· 20.0%",
-        )
-        self.assertEqual(
-            strip_ansi(
-                _format_quota_section(
-                    "Gemini 4 Argon (High)", both_low_quota, max_width=10
-                )
-            ),
-            "quota (gemini) argon 7d ●···· 20.0%",
+            "quota (gemini) 7d ●●··· 40.0%",
         )
 
-        # When 5h is lowest (15%) and 7d is highest (40%), drops 7d first then argon 7d (30%)
+        # When 5h is lowest (15%) and 7d is higher (40%), drops 7d and keeps 5h
         low_5h_quota = {
             "gemini-5h": {"remaining_fraction": 0.15},
             "gemini-weekly": {"remaining_fraction": 0.40},
-            "gemini-argon-wtu-weekly": {"remaining_fraction": 0.30},
         }
         self.assertEqual(
             strip_ansi(
                 _format_quota_section(
-                    "Gemini 4 Argon (High)", low_5h_quota, max_width=64
-                )
-            ),
-            "quota (gemini) 5h ○···· 15.0% argon 7d ●○··· 30.0%",
-        )
-        self.assertEqual(
-            strip_ansi(
-                _format_quota_section(
-                    "Gemini 4 Argon (High)", low_5h_quota, max_width=49
+                    "Gemini Carbon (High)", low_5h_quota, max_width=43
                 )
             ),
             "quota (gemini) 5h ○···· 15.0%",
@@ -443,7 +393,7 @@ class TestStatusline(unittest.TestCase):
     def test_render_statusline_minimal_payload(self):
         payload = {
             "agent_state": "idle",
-            "model": {"display_name": "Gemini 4 Argon (High)"},
+            "model": {"display_name": "Gemini Carbon (High)"},
             "context_window": {
                 "total_input_tokens": 178976,
                 "used_percentage": 17.1,
@@ -451,7 +401,6 @@ class TestStatusline(unittest.TestCase):
             "quota": {
                 "gemini-5h": {"remaining_fraction": 0.926},
                 "gemini-weekly": {"remaining_fraction": 0.907},
-                "gemini-argon-wtu-weekly": {"remaining_fraction": 0.434},
             },
             "terminal_width": 100,
         }
@@ -464,7 +413,7 @@ class TestStatusline(unittest.TestCase):
         )
         self.assertEqual(
             lines[1],
-            "Gemini 4 Argon (High)                             quota (gemini) 5h ●●●●○ 92.6% argon 7d ●●··· 43.4%",
+            "Gemini Carbon (High)                                                   quota (gemini) 5h ●●●●○ 92.6%",
         )
 
     def test_render_statusline_null_fields(self):
@@ -494,7 +443,7 @@ class TestStatusline(unittest.TestCase):
             "vim": {"mode": "VISUAL"},
             "agent_state": "working",
             "cycle_mode": "auto",
-            "model": {"display_name": "Gemini 4 Argon (High)"},
+            "model": {"display_name": "Gemini Carbon (High)"},
             "artifact_count": 3,
             "subagents": [{"id": "1"}, {"id": "2"}],
             "task_count": 1,
@@ -505,11 +454,10 @@ class TestStatusline(unittest.TestCase):
             "quota": {
                 "gemini-5h": {"remaining_fraction": 0.60},
                 "gemini-weekly": {"remaining_fraction": 0.40},
-                "gemini-argon-wtu-weekly": {"remaining_fraction": 0.20},
             },
             # Width 75:
             # Line 1 left is 34 -> max_width 40 -> keeps only "tasks 1 · ctx ..." (width 35)
-            # Line 2 left is 21 -> max_width 53 -> drops 5h (60%), keeps "7d ... argon 7d ..." (width 50)
+            # Line 2 left is 20 -> max_width 54 -> fits both "5h ... 7d ..." (width 44)
             "terminal_width": 75,
         }
         lines = strip_ansi(render_statusline(payload)).splitlines()
@@ -519,12 +467,12 @@ class TestStatusline(unittest.TestCase):
         )
         self.assertEqual(
             lines[1],
-            "Gemini 4 Argon (High)    quota (gemini) 7d ●●··· 40.0% argon 7d ●···· 20.0%",
+            "Gemini Carbon (High)           quota (gemini) 5h ●●●·· 60.0% 7d ●●··· 40.0%",
         )
 
         # Width 60:
         # Line 1 left is 34 -> max_width 25 -> drops all optional metrics, keeps only "ctx ..." (width 25)
-        # Line 2 left is 21 -> max_width 38 -> drops 5h and 7d, keeps only "argon 7d ..." (width 35)
+        # Line 2 left is 20 -> max_width 39 -> drops 5h (60%), keeps only "7d ..." (width 29)
         payload["terminal_width"] = 60
         lines = strip_ansi(render_statusline(payload)).splitlines()
         self.assertEqual(
@@ -533,7 +481,7 @@ class TestStatusline(unittest.TestCase):
         )
         self.assertEqual(
             lines[1],
-            "Gemini 4 Argon (High)    quota (gemini) argon 7d ●···· 20.0%",
+            "Gemini Carbon (High)           quota (gemini) 7d ●●··· 40.0%",
         )
 
     def test_render_statusline_orchestrator_payload(self):

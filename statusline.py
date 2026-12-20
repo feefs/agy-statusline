@@ -270,7 +270,7 @@ def _format_quota_section(
     if not b_5h and not b_7d:
         return ""
 
-    # Collect active quota buckets (always 5h; 7d and argon 7d only if < 50%)
+    # Collect active quota buckets (always 5h; 7d only if < 50%)
     rem_5h = float(b_5h.get("remaining_fraction") or 0.0) * 100.0
     bar_5h = _color_quota_gauge(_format_usage_gauge(rem_5h, bar_len=5), rem_5h)
     items = [(rem_5h, f"{DIM}5h{RESET} {bar_5h} {NUM_COLOR}{rem_5h:.1f}%{RESET}")]
@@ -282,21 +282,6 @@ def _format_quota_section(
             items.append(
                 (rem_7d, f"{DIM}7d{RESET} {bar_7d} {NUM_COLOR}{rem_7d:.1f}%{RESET}")
             )
-
-    if "argon" in model_lower:
-        b_argon = quota_data.get("gemini-argon-wtu-weekly")
-        if b_argon:
-            rem_argon = float(b_argon.get("remaining_fraction") or 0.0) * 100.0
-            if rem_argon < 50.0:
-                bar_argon = _color_quota_gauge(
-                    _format_usage_gauge(rem_argon, bar_len=5), rem_argon
-                )
-                items.append(
-                    (
-                        rem_argon,
-                        f"{DIM}argon 7d{RESET} {bar_argon} {NUM_COLOR}{rem_argon:.1f}%{RESET}",
-                    )
-                )
 
     # Iteratively remove the highest-percentage quota until the section fits
     prefix = f"{DIM}quota ({quota_label}){RESET}"
